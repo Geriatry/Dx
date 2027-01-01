@@ -3554,6 +3554,17 @@ NEEDLE GX8MM YPS	מחטים	NEEDLE GX8MM YPS
 NOVONORM	נובונורם	NOVONORM		לסוכרת
 SLOW K	סלו קיי (אשלגן)	POTASSIUM CHLORIDE  A12BA01		
 STRIP FREESTYLE FREEDOM	מקלוני מדידת סוכר	STRIP FREESTYLE FREEDOM		
+# ---- drugs added 2027-01-01 ----
+BEDODEKA	זריקת ויטמין B12	CYANOCOBALAMIN	B03BA01
+CYANOCOBALAMIN	ויטמין B12	CYANOCOBALAMIN	B03BA01
+VIT B12 FOL	ויטמין B12 וחומצה פולית (סולגאר)	CYANOCOBALAMIN/FOLIC ACID		תוסף
+ROOTS MSN	רוטס HR+MSN	ROOTS HR MSN		תוסף
+# ---- update 2027-01-01 — 5 entr(ies) ----
+DUPUYTREN'S CONTRACTURE	כוויצת דופיטרן
+FAMILY HYSTORY OF	הסטוריה משפחתית של
+HYPERLIPOPROTEINEMIA TYPE IIB	שומני דם גבוהים
+PEYRONIE'S DISEASE	מחלת פיירוני
+VEGAN	צמחונות
 # =================== END DRUGS-LOCAL ===================
 </script>
 
@@ -3852,8 +3863,33 @@ function drugHe(name){
 /* DRUGS is the seasonal block and may be regenerated from the registry;
    DRUGS-LOCAL is the hand-curated block, read second so it always wins
    and survives a regeneration untouched. */
+/* A registry name carries a suffix the export often leaves out, but only a
+   commercial dose-form suffix may be dropped: OMNIC OCAS and a line reading
+   OMNIC are the same product. A route or presentation may not — CYANOCOBALAMIN
+   SUBLINGUAL would lend its name to an injection — and neither may a word like
+   PLUS, which marks a different composition. The alias is also refused when
+   two registry names share the first word but not the same ingredients. */
+var FORM_SUFFIX=/^(OCAS|SR|CR|XR|ER|LA|XL|MR|PR|RETARD|DEPOT|DEPO|CHRONO|CONTINUS|MUPS|ODT|HFA|MODIFIED|PROLONGED)$/;
+
+function aliasFirstWords(){
+  var sib={}, cand={};
+  Object.keys(DRUG).forEach(function(k){
+    var i=k.indexOf(" "), head, rec=DRUG[k], g;
+    if(i<0) return;
+    head=k.slice(0,i);
+    g=genNorm(rec.en||"");
+    if(!has(sib,head)) sib[head]={ g:g, ok:true };
+    else if(sib[head].g!==g) sib[head].ok=false;
+    if(rec.he!==DROP && FORM_SUFFIX.test(k.slice(i+1)) && !has(cand,head)) cand[head]=rec;
+  });
+  Object.keys(cand).forEach(function(h){
+    if(sib[h] && sib[h].ok && !has(DRUG,h)) DRUG[h]=cand[h];
+  });
+}
+
 function loadDrugs(){
   ["drugs","drugs-local"].forEach(loadBlock);
+  aliasFirstWords();
   Object.keys(DRUG).forEach(function(k){
     var rec=DRUG[k], g;
     if(!rec.en || rec.he===DROP) return;
@@ -3952,7 +3988,7 @@ var STOP_HEAD=[
 var PAGEBRK=[
   /\f/, /עמוד\s*\d+\s*(מתוך|\/)\s*\d+/, /^\s*\d+\s*מתוך\s*\d+\s*$/,
   /page\s*\d+\s*(of|\/)\s*\d+/i, /^\s*[-_=\u2013\u2014.]{5,}\s*$/,
-  /הודפס\s*(ב|ע["']?י)/, /^\s*ס\s*\.?\s*ה\s*\.?\s*ר/, /המשך\s*מעמוד/,
+  /\u05D4\u05D5\u05D3\u05E4\u05E1/, /^\s*ס\s*\.?\s*ה\s*\.?\s*ר/, /המשך\s*מעמוד/,
   /דף\s*\d+\s*$/, /המסמך\s*מכיל\s*מידע\s*מוגן/, /הפניה\s*לרפואה\s*יועצת/,
   /חוק\s*הגנת\s*הפרטיות/, /^\s*\*{2,}/, /^\s*סיכום\s+מידע\s+רפואי\s*$/
 ];
@@ -3976,8 +4012,13 @@ function scanSections(text, HEADS, STOPS, joinPages){
   var lines=clean(text).replace(/\r\n?/g,"\n").split("\n");
   var segs=[], cur=null, state="out", used={}, parts=0;
   for(var i=0;i<lines.length;i++){
-    var L=lines[i], t=L.trim();
-    if(t && anyRe(STOPS,t)){ cur=null; state="out"; continue; }
+    var L=lines[i], t=L.trim(), brk=anyRe(PAGEBRK,L);
+    /* Page furniture beats a section heading. "סיכום מידע רפואי" is the
+       printout's own title, repeated on every page, and it also matches the
+       stop pattern for a summary section — so inside an open section it was
+       closing the list it was printed in the middle of. Furniture never
+       opens or closes a section; it only suspends one. */
+    if(t && anyRe(STOPS,t) && !(brk && state!=="out")){ cur=null; state="out"; continue; }
     if(t && anyRe(HEADS,t)){
       used[i]=1;
       if(state==="out" || !cur){ cur=[]; segs.push(cur); }
@@ -3985,11 +4026,11 @@ function scanSections(text, HEADS, STOPS, joinPages){
       continue;
     }
     if(state==="susp"){
-      if(!t || anyRe(PAGEBRK,L) || anyRe(COL_HEAD,t)){ used[i]=1; continue; }
+      if(!t || brk || anyRe(COL_HEAD,t)){ used[i]=1; continue; }
       state="in"; parts++;              // continuation after the break
     }
     if(state!=="in") continue;
-    if(anyRe(PAGEBRK,L)){
+    if(brk){
       used[i]=1;
       if(joinPages){ state="susp"; } else { cur=null; state="out"; }
       continue;
@@ -4064,6 +4105,9 @@ var STRENGTH=new RegExp(NUM+"\\s*(MCG|MICROGRAM|MG|MILLIGRAM|GM|GR|G|ML|IU|UNITS
 
 var USRC = "MCG|MICROGRAM|MG|MILLIGRAM|GM|GR|G|ML|IU|UNITS?|%|מק\"?ג|מ\"?ג|מיליגרם|גרם|גר'|מ\"?ל|יח'";
 var NEXT_COMP = new RegExp("^\\s*\\/\\s*(\\d+(?:[.,]\\d+)?)\\s*(?:"+USRC+")?(?![A-Za-z\\u05D0-\\u05EA])","i");
+// "1000MCG/1ML" states a concentration, not a second ingredient: a volume
+// after the slash ends the strength instead of joining it
+var NEXT_VOL  = new RegExp("^\\s*\\/\\s*\\d+(?:[.,]\\d+)?\\s*(ML|L|\u05DE\"?\u05DC|\u05DC\u05D9\u05D8\u05E8)\\b","i");
 var PREV_COMP = new RegExp("(\\d+(?:[.,]\\d+)?)\\s*(?:"+USRC+")?\\s*\\/\\s*$","i");
 
 /* A combination product writes its strength per component, with the unit
@@ -4078,6 +4122,7 @@ function readStrength(body){
   var start=m.index, end=m.index+m[0].length, t;
 
   while((t=body.slice(end).match(NEXT_COMP))){
+    if(NEXT_VOL.test(body.slice(end))) break;
     parts.push(t[1]);
     end+=t[0].length;
   }
@@ -4104,7 +4149,7 @@ var NOISE_EN={};
  .split(" ").forEach(function(w){ NOISE_EN[w]=1; });
 
 var NOISE_HE={};
-("טבליה טבליות כדור כדורים כמוסה כמוסות סירופ טיפות טיפה משחה מזרק אמפולה שקית "+
+("טבליה טבליות כדור כדורים כמוסה כמוסות סירופ טיפות טיפה משחה מזרק זריקה זריקות אמפולה שקית "+
  "אינהלר משאף מדבקה פומי בליעה ליום ביום פעם פעמיים פעמים בבוקר בערב בצהריים בלילה "+
  "לפני אחרי ארוחה ארוחות השינה לפי הצורך במידת מרשם כמות מינון תדירות הוראות "+
  "רופא סה\"כ יחידות יחידה חצי רבע כל שעות שעה שבוע שבועות חודש ואחרי ובערב מ\"ג מג "+
@@ -4189,7 +4234,7 @@ function readDose(txt){
   }
   if(r.perDay===null && /(?:^|\s)(?:ל|ב)יום(?:\s|$|[.,])/.test(t)) r.perDay=1;
   if(r.perDose===null){
-    m=t.match(/(\d+(?:[.,]\d+)?|½|¼|\d\s*\/\s*\d|חצי|רבע)\s*(טבליות|טבליה|כדורים|כדור|כמוסות|כמוסה|יחידות|יחידה|מזרק|משאף|שאיפות|שאיפה|טיפות|טיפה|כפית|כפיות|כף|שקית|מדבקה|נרות|נר|ט'|כד')/);
+    m=t.match(/(\d+(?:[.,]\d+)?|½|¼|\d\s*\/\s*\d|חצי|רבע)\s*(טבליות|טבליה|כדורים|כדור|כמוסות|כמוסה|יחידות|יחידה|מזרק|זריקה|זריקות|משאף|שאיפות|שאיפה|טיפות|טיפה|כפית|כפיות|כף|שקית|מדבקה|נרות|נר|ט'|כד')/);
     if(m){ r.perDose=frac(m[1]); r.form=m[2]; }
     else{
       m=t.match(/(\d+(?:[.,]\d+)?|HALF)\s*(?:TABS?|TABLETS?|CAPS?|CAPSULES?|PILLS?|UNITS?)\b/i);
